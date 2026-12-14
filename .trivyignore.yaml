@@ -1,0 +1,3 @@
+# Ignored findings need a non-empty statement and an expired_at date.
+# See docs/vulnerabilities.md before adding an entry.
+vulnerabilities: []
