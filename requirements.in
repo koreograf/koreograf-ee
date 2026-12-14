@@ -1,1 +1,20 @@
 ansible-core>=2.21.0,<2.22
+
+# kubernetes.core requirements.txt
+kubernetes>=24.2.0
+requests-oauthlib
+jsonpatch
+
+# ansible.utils requirements.txt
+jsonschema
+textfsm
+ttp
+xmltodict
+netaddr>=0.10.1
+
+# community.crypto meta/ee-requirements.txt (also required by ansible-core)
+PyYAML
+
+# community.general json_query filter and htpasswd module requirements
+jmespath
+passlib>=1.6

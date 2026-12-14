@@ -31,6 +31,35 @@ release tag `v0.1.0-alpha.20`): `src/wrapper.sh`, `src/runner.rs` (function
   set `PATH` in the container. The image `ENV PATH` must hold every tool
   (`src/runner.rs` `base_env` and `job_ca_env`, `docs/jobs.md`).
 
+## Users and paths
+
+- Default user is `USER 65532:65532` (Wolfi `nonroot`, fixed numeric uid and
+  gid). The image defines no `ENTRYPOINT` (Koreograf replaces it with `sh`);
+  `CMD` is `["sh"]`.
+- `/etc/passwd`, `/etc/group`, and `/etc/nsswitch.conf` are mode `0644`.
+  `nsswitch.conf` uses `passwd: files` and `group: files`, so `getent passwd`
+  and `getent group` read the files; a missing uid returns nonzero. The image
+  ships only the base entries. Adding the job uid to `/etc/passwd` is
+  Koreograf's job: it reads this world-readable file with `cat` and mounts
+  its patched copy.
+- `/tmp` exists with mode `1777`.
+- Ansible, Git, and SSH (with Koreograf's patched `/etc/passwd` for the job
+  uid) start with any uid (including `0:0` on a rootless daemon),
+  `--cap-drop ALL`, `--security-opt no-new-privileges`, and a read-only root
+  file system. They write only to `HOME` (`/runner/work`), `/cache`, and
+  `/tmp`. The image sets `HOME=/tmp` when the caller omits it (for example in
+  the reproduction command); Koreograf sets `HOME` itself.
+- Python bytecode is compiled at build time, so
+  `PYTHONDONTWRITEBYTECODE` is not needed under a read-only root.
+- The image has no setuid or setgid file.
+
+Reproduction (also run with `--user 0:0` for rootless daemons; SSH needs the
+job uid's `/etc/passwd` entry, which Koreograf mounts):
+
+```sh
+docker run --rm --user 12345:12345 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp --entrypoint sh IMAGE -c 'ansible --version && ansible-config dump >/dev/null && ssh -V'
+```
+
 ## Wrapper behaviour
 
 - The wrapper calls `ansible-playbook`, `ansible-galaxy`, and
@@ -80,6 +109,8 @@ release tag `v0.1.0-alpha.20`): `src/wrapper.sh`, `src/runner.rs` (function
 | `getent` | Wrapper (optional, when present) | Check whether the uid is in `/etc/passwd` |
 | `git` | Ansible and Galaxy (Git sources) | Fetch Git-sourced collections and roles |
 | `ssh` | Ansible and Git | Ansible SSH connections and Git over SSH |
+| `rsync` | `ansible.posix.synchronize` | Run `rsync` on the controller for `synchronize` tasks |
+| `sshpass` | Ansible SSH connection | Read the connection password from `ANSIBLE_CONNECTION_PASSWORD_FILE` |
 
 ## Supported `ansible-core` line
 
