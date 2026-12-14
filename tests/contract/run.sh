@@ -133,7 +133,7 @@ test_a() {
     printf '%s\n' "A: wrapper play exited nonzero" >&2
     return 1
   fi
-  if ! grep -Fq "KOREOGRAF deliberately broken contract assertion." "$a_case/run.log"; then
+  if ! grep -Fq "KOREOGRAF No requirements.yml, Galaxy step skipped." "$a_case/run.log"; then
     printf '%s\n' "A: wrapper did not skip Galaxy for a project without requirements.yml" >&2
     return 1
   fi
