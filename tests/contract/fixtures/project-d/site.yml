@@ -1,0 +1,8 @@
+---
+- name: Contract events play
+  hosts: local
+  gather_facts: false
+  tasks:
+    - name: Emit debug message
+      ansible.builtin.debug:
+        msg: contract-events

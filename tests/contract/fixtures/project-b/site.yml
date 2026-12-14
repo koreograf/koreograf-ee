@@ -1,0 +1,14 @@
+---
+- name: Contract local collection play
+  hosts: local
+  gather_facts: false
+  tasks:
+    - name: Run local collection marker
+      ansible.posix.local_marker:
+        marker: cache-wins
+      register: marker_result
+
+    - name: Assert the cache collection won
+      ansible.builtin.assert:
+        that:
+          - marker_result.marker == "cache-wins"

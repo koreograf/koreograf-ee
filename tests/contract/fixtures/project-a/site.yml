@@ -1,0 +1,11 @@
+---
+- name: Contract sysctl play
+  hosts: local
+  gather_facts: false
+  tasks:
+    - name: Read kernel setting in check mode
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        state: present
+        sysctl_set: true
