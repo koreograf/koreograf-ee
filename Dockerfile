@@ -3,16 +3,23 @@ ARG REVISION=unknown
 
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063 AS builder
 
-COPY requirements.txt /tmp/requirements.txt
+WORKDIR /tmp
+COPY requirements.txt requirements.yml ./
 
 # hadolint ignore=DL3018 # Wolfi package versions follow the pinned base digest
 RUN apk add --no-cache python-3.13 py3.13-pip \
     && python3.13 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --require-hashes --no-deps --no-cache-dir -r /tmp/requirements.txt \
+    && /opt/venv/bin/pip install --require-hashes --no-deps --no-cache-dir -r requirements.txt \
     && /opt/venv/bin/pip check \
     && /opt/venv/bin/pip uninstall -y pip \
+    && /opt/venv/bin/ansible-galaxy collection install -r requirements.yml -p /usr/share/ansible/collections \
+    && find /usr/share/ansible/collections -type l -exec sh -c 'for l; do t=$(readlink "$l"); rm "$l"; cp -p "$(dirname "$l")/$t" "$l"; done' sh {} + \
+    && chown -R root:root /usr/share/ansible/collections \
+    && chmod -R u+rwX,go+rX,go-w /usr/share/ansible/collections \
+    && /opt/venv/bin/python -m compileall -q /opt/venv/lib /usr/share/ansible/collections \
+    && chmod -R u+rwX,go+rX,go-w /opt/venv /usr/share/ansible/collections \
     && find /opt/venv -name ansible.cfg -delete \
-    && rm -f /tmp/requirements.txt
+    && rm -f requirements.txt requirements.yml
 
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063 AS final
 
@@ -40,6 +47,7 @@ RUN apk add --no-cache python-3.13 git openssh-client rsync sshpass posix-libc-u
               /var/lib/db/sbom/py3-pip-wheel-* /var/lib/db/sbom/apk-tools-* \
     && find / -xdev -perm /6000 -exec chmod ug-s {} +
 
-COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder --chown=0:0 /opt/venv /opt/venv
+COPY --from=builder --chown=0:0 /usr/share/ansible/collections /usr/share/ansible/collections
 
 ENV PATH="/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
