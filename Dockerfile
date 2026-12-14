@@ -36,6 +36,10 @@ LABEL org.opencontainers.image.title="koreograf-ee" \
 # hadolint ignore=DL3018 # Wolfi package versions follow the pinned base digest
 RUN apk add --no-cache python-3.13 git openssh-client rsync sshpass posix-libc-utils \
     && sed -i 's#:/bin/ash$#:/bin/sh#' /etc/passwd \
+    && sed -i -e 's/^passwd:.*/passwd: files/' -e 's/^group:.*/group: files/' /etc/nsswitch.conf \
+    && chmod 0644 /etc/passwd /etc/group /etc/nsswitch.conf \
+    && mkdir -p /tmp \
+    && chmod 1777 /tmp \
     && rm -f /usr/bin/bash /usr/bin/ash /usr/bin/curl /usr/bin/dash /usr/bin/ed \
               /usr/bin/less /usr/bin/more /usr/bin/vi /usr/bin/wget /usr/bin/zsh \
     && ln -sf /bin/busybox /usr/bin/sh \
@@ -51,3 +55,8 @@ COPY --from=builder --chown=0:0 /opt/venv /opt/venv
 COPY --from=builder --chown=0:0 /usr/share/ansible/collections /usr/share/ansible/collections
 
 ENV PATH="/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ENV HOME="/tmp"
+
+USER 65532:65532
+ENTRYPOINT []
+CMD ["sh"]
