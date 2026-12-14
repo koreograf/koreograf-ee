@@ -1,2 +1,17 @@
 # koreograf-ee
-Ansible execution environment image for Koreograf
+
+An Ansible execution environment (EE) image for [Koreograf](https://github.com/koreograf/koreograf).
+
+AWX development has stalled. Koreograf needs an EE that fits its job runner, and a small image keeps the attack surface small.
+
+## Install
+
+```bash
+docker pull ghcr.io/koreograf/koreograf-ee:vX.Y.Z
+```
+
+Replace `vX.Y.Z` with the release tag you want to run. Set the image in Koreograf under Settings, Jobs.
+
+## Documentation
+
+See [docs/](docs/) for all other details.

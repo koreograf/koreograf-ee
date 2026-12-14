@@ -1,0 +1,29 @@
+name: Bug
+description: Something in the koreograf-ee image failed
+title: "fix: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste passwords, tokens, keys, or other private data.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and the error text with secrets removed.
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Image tag or digest
+      description: The koreograf-ee tag or digest you ran.
+    validations:
+      required: true
+  - type: input
+    id: koreograf-version
+    attributes:
+      label: Koreograf version
+      description: Git tag or commit of Koreograf, for example v0.1.0-beta.1.
+    validations:
+      required: true
