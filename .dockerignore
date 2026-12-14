@@ -1,0 +1,14 @@
+.git/
+.github/
+.opencode/
+docs/
+tests/
+build/
+dist/
+out/
+test-results/
+coverage/
+*.log
+*.tar
+.env
+.env.*
