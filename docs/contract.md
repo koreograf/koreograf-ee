@@ -80,6 +80,8 @@ release tag `v0.1.0-alpha.20`): `src/wrapper.sh`, `src/runner.rs` (function
 | `getent` | Wrapper (optional, when present) | Check whether the uid is in `/etc/passwd` |
 | `git` | Ansible and Galaxy (Git sources) | Fetch Git-sourced collections and roles |
 | `ssh` | Ansible and Git | Ansible SSH connections and Git over SSH |
+| `rsync` | `ansible.posix.synchronize` | Run `rsync` on the controller for `synchronize` tasks |
+| `sshpass` | Ansible SSH connection | Read the connection password from `ANSIBLE_CONNECTION_PASSWORD_FILE` |
 
 ## Supported `ansible-core` line
 

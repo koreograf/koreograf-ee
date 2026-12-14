@@ -27,14 +27,18 @@ LABEL org.opencontainers.image.title="koreograf-ee" \
       org.opencontainers.image.licenses="MIT"
 
 # hadolint ignore=DL3018 # Wolfi package versions follow the pinned base digest
-RUN apk add --no-cache python-3.13 bash \
-    && ln -sf bash /usr/bin/sh \
+RUN apk add --no-cache python-3.13 git openssh-client rsync sshpass posix-libc-utils \
+    && sed -i 's#:/bin/ash$#:/bin/sh#' /etc/passwd \
+    && rm -f /usr/bin/bash /usr/bin/ash /usr/bin/curl /usr/bin/dash /usr/bin/ed \
+              /usr/bin/less /usr/bin/more /usr/bin/vi /usr/bin/wget /usr/bin/zsh \
+    && ln -sf /bin/busybox /usr/bin/sh \
     && rm -rf /usr/share/python-wheels \
-              /usr/share/apk /usr/share/doc/apk \
+              /usr/share/apk /usr/share/doc/apk /usr/lib/apk \
               /usr/lib/python3.13/ensurepip \
               /usr/bin/apk /sbin/apk /usr/lib/libapk.so* \
               /etc/apk /etc/apko.json /lib/apk /var/lib/apk /var/cache/apk \
-              /var/lib/db/sbom/py3-pip-wheel-* /var/lib/db/sbom/apk-tools-*
+              /var/lib/db/sbom/py3-pip-wheel-* /var/lib/db/sbom/apk-tools-* \
+    && find / -xdev -perm /6000 -exec chmod ug-s {} +
 
 COPY --from=builder /opt/venv /opt/venv
 
