@@ -1,0 +1,6 @@
+---
+collections:
+  - name: ansible.posix
+    type: dir
+    source: /runner/project/collection/ansible/posix
+    version: 0.0.1

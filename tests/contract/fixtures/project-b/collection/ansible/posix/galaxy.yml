@@ -1,0 +1,12 @@
+---
+namespace: ansible
+name: posix
+version: 0.0.1
+readme: README.md
+authors:
+  - contract test
+description: Local contract test collection
+license:
+  - MIT
+tags:
+  - contract
