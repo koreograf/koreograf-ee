@@ -1,0 +1,198 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests",
+    ":dependencyDashboard"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 5,
+  "automerge": false,
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "labels": ["dependencies"],
+  "ignorePaths": ["**/node_modules/**"],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "schedule": ["at any time"],
+    "labels": ["dependencies", "security"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "pre-commit": {
+    "enabled": true
+  },
+  "pip_requirements": {
+    "managerFilePatterns": [
+      "/(^|/)[\\w-]*requirements([-._]\\w+)?\\.(txt|pip|in)$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Hadolint release used by CI. HADOLINT_SHA256 is not updated by Renovate; copy it from the release download or the lint job fails.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "HADOLINT_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "hadolint",
+      "packageNameTemplate": "hadolint/hadolint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Shellcheck release used by CI. SHELLCHECK_SHA256 is not updated by Renovate; copy it from the release download or the lint job fails.",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "SHELLCHECK_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "shellcheck",
+      "packageNameTemplate": "koalaman/shellcheck",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Renovate release that validates this config in CI",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "--package renovate@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "renovate",
+      "packageNameTemplate": "renovate",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Trivy release used by the scan workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/scan\\.yml$/"],
+      "matchStrings": [
+        "version: v(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "aquasecurity/trivy",
+      "packageNameTemplate": "aquasecurity/trivy",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Cosign binary installed by the release workflow. The action itself is pinned and updated by the github-actions manager.",
+      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
+      "matchStrings": [
+        "cosign-release: v(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "sigstore/cosign",
+      "packageNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Crane release used by the release workflow. CRANE_SHA256 is not updated by Renovate; copy it from the release download or the release job fails.",
+      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
+      "matchStrings": [
+        "CRANE_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "google/go-containerregistry",
+      "packageNameTemplate": "google/go-containerregistry",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Koreograf release tag in the contract pin. tests/contract/koreograf.ref currently holds an immutable commit because no release tag contains the issue 954 fix (v0.1.0-alpha.20 fails the contract tests); this rule matches as soon as the file holds a v* release tag.",
+      "managerFilePatterns": ["/^tests/contract/koreograf\\.ref$/"],
+      "matchStrings": [
+        "^v(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)"
+      ],
+      "depNameTemplate": "koreograf/koreograf",
+      "packageNameTemplate": "koreograf/koreograf",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Koreograf commit pin in the contract tests. It tracks main until a release tag contains the issue 954 fix.",
+      "managerFilePatterns": ["/^tests/contract/koreograf\\.ref$/"],
+      "matchStrings": [
+        "^(?<currentDigest>[a-f0-9]{40})"
+      ],
+      "currentValueTemplate": "main",
+      "depNameTemplate": "koreograf/koreograf",
+      "packageNameTemplate": "https://github.com/koreograf/koreograf",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The Wolfi base image is runtime and ships in a patch release",
+      "matchManagers": ["dockerfile"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Python packages are runtime and ship in a patch release",
+      "matchManagers": ["pip_requirements", "pip-compile"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "ansible-core stays on the 2.21 line from requirements.in; changing the line is a manual pull request",
+      "matchManagers": ["pip_requirements", "pip-compile"],
+      "matchPackageNames": ["ansible-core"],
+      "allowedVersions": "<2.22.0",
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Python patch and minor updates stay together; majors do not match this rule",
+      "matchManagers": ["pip_requirements", "pip-compile"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "python packages"
+    },
+    {
+      "description": "Ansible collections are runtime and ship in a patch release",
+      "matchManagers": ["ansible-galaxy"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Ansible collection patch and minor updates stay together; majors do not match this rule",
+      "matchManagers": ["ansible-galaxy"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ansible collections"
+    },
+    {
+      "description": "GitHub Actions are CI and share one pull request",
+      "matchManagers": ["github-actions"],
+      "semanticCommitType": "chore",
+      "groupName": "github actions"
+    },
+    {
+      "description": "Pre-commit hooks are CI tooling and share one pull request",
+      "matchManagers": ["pre-commit"],
+      "semanticCommitType": "chore",
+      "groupName": "pre-commit hooks"
+    },
+    {
+      "description": "npm dev dependencies are CI tooling and share one pull request",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "semanticCommitType": "chore",
+      "groupName": "npm dev dependencies"
+    },
+    {
+      "description": "Pinned CI tools and the Koreograf contract pin use chore",
+      "matchManagers": ["custom.regex"],
+      "semanticCommitType": "chore"
+    },
+    {
+      "description": "Major updates are always chore and are never automerged",
+      "matchUpdateTypes": ["major"],
+      "semanticCommitType": "chore",
+      "automerge": false
+    }
+  ]
+}
