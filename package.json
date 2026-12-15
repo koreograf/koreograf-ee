@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Commit message checks. The image itself is built from the Dockerfile.",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0"
+  }
+}

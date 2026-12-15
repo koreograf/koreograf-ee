@@ -1,0 +1,15 @@
+{
+  "initial-version": "0.1.0",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "include-component-in-tag": false,
+      "include-v-in-tag": true,
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "Dockerfile",
+        "README.md"
+      ]
+    }
+  }
+}

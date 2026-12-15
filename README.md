@@ -4,6 +4,8 @@ An Ansible execution environment (EE) image for [Koreograf](https://github.com/k
 
 AWX development has stalled. Koreograf needs an EE that fits its job runner, and a small image keeps the attack surface small.
 
+Current image version: 0.1.0. <!-- x-release-please-version -->
+
 ## Install
 
 ```bash
