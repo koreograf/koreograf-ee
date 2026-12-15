@@ -1,0 +1,214 @@
+# Publishes a signed multi-architecture image with an SBOM and provenance.
+# A v* tag push runs this workflow, and release-please calls it from main
+# because the tag it creates with the default GITHUB_TOKEN does not start
+# another workflow. CI and the vulnerability scan must pass for the tag
+# before anything is pushed. Each platform is built on a native runner and
+# pushed by digest. Only the merge job can write packages and request the
+# GitHub OIDC token used for the keyless cosign signature.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag to publish, including the leading v
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+
+  scan:
+    name: scan
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/scan.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+
+  image:
+    name: image (${{ matrix.arch }})
+    needs: [tests, scan]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - name: Image tags
+        id: tags
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$RELEASE_TAG" in
+            v*) ;;
+            *)
+              echo "::error::release tag must start with v: $RELEASE_TAG"
+              exit 1
+              ;;
+          esac
+          version="${RELEASE_TAG#v}"
+          if [ -z "$version" ]; then
+            echo "::error::release tag is empty"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+      - name: Record build information
+        id: build-info
+        run: echo "revision=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          provenance: mode=max
+          sbom: true
+          outputs: type=oci,dest=/tmp/image-${{ matrix.arch }}.tar
+          build-args: |
+            VERSION=${{ steps.tags.outputs.version }}
+            REVISION=${{ steps.build-info.outputs.revision }}
+          cache-from: type=gha,scope=koreograf-ee-release-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=koreograf-ee-release-${{ matrix.arch }}
+      - name: Record the OCI index digest
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p "/tmp/layout-${ARCH}"
+          tar -xf "/tmp/image-${ARCH}.tar" -C "/tmp/layout-${ARCH}"
+          digest="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "/tmp/layout-${ARCH}/index.json")"
+          case "$digest" in
+            sha256:*) ;;
+            *)
+              echo "::error::unexpected OCI index digest: $digest"
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$digest" > "/tmp/digest-${ARCH}.txt"
+      - name: Upload the OCI archive and digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            /tmp/image-${{ matrix.arch }}.tar
+            /tmp/digest-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: image manifest
+    needs: [tests, scan, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Image tags
+        id: tags
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+      - name: Install crane
+        env:
+          # The checksum is maintained by hand.
+          CRANE_VERSION: 0.22.1
+          CRANE_SHA256: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
+        run: |
+          curl -fsSL -o /tmp/crane.tar.gz \
+            "https://github.com/google/go-containerregistry/releases/download/v${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz"
+          printf '%s  %s\n' "$CRANE_SHA256" /tmp/crane.tar.gz | sha256sum -c -
+          tar -xzf /tmp/crane.tar.gz -C /tmp crane
+          sudo install -m 0755 /tmp/crane /usr/local/bin/crane
+      - name: Download the OCI archives and digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: /tmp/artifacts
+          pattern: image-*
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the platform images by digest
+        id: push
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            dir="/tmp/artifacts/image-${arch}"
+            layout="/tmp/layout-${arch}"
+            mkdir -p "$layout"
+            tar -xf "${dir}/image-${arch}.tar" -C "$layout"
+            digest="$(tr -d '\r\n' < "${dir}/digest-${arch}.txt")"
+            crane push "$layout" "ghcr.io/koreograf/koreograf-ee@${digest}"
+            printf '%s_digest=%s\n' "$arch" "$digest" >> "$GITHUB_OUTPUT"
+          done
+      - name: Create the manifest list
+        id: merge
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          TAG: ${{ steps.tags.outputs.tag }}
+          AMD64_DIGEST: ${{ steps.push.outputs.amd64_digest }}
+          ARM64_DIGEST: ${{ steps.push.outputs.arm64_digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            -t "ghcr.io/koreograf/koreograf-ee:${VERSION}" \
+            -t "ghcr.io/koreograf/koreograf-ee:${TAG}" \
+            "ghcr.io/koreograf/koreograf-ee@${AMD64_DIGEST}" \
+            "ghcr.io/koreograf/koreograf-ee@${ARM64_DIGEST}"
+          digest="$(docker buildx imagetools inspect "ghcr.io/koreograf/koreograf-ee:${TAG}" \
+            --format '{{json .Manifest}}' \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["digest"])')"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the manifest list
+        env:
+          DIGEST: ${{ steps.merge.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/koreograf/koreograf-ee@${DIGEST}"
+      - name: Verify the signature
+        env:
+          DIGEST: ${{ steps.merge.outputs.digest }}
+        run: |
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/koreograf/koreograf-ee/\.github/workflows/release\.yml@refs/(heads/main|tags/v.*)$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/koreograf/koreograf-ee@${DIGEST}"
