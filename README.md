@@ -16,4 +16,5 @@ Replace `vX.Y.Z` with the release tag you want to run. Set the image in Koreogra
 
 ## Documentation
 
-See [docs/](docs/) for all other details.
+- [Usage](docs/usage.md): Koreograf setup, private mirrors, derived images, and limits.
+- See [docs/](docs/) for all other details.
