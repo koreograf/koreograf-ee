@@ -1,4 +1,6 @@
-ARG VERSION=0.0.0
+# x-release-please-start-version
+ARG VERSION=0.1.0
+# x-release-please-end
 ARG REVISION=unknown
 
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063 AS builder
