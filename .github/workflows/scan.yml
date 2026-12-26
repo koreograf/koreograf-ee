@@ -93,7 +93,14 @@ jobs:
   scan:
     name: scan
     needs: ignore
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
+    # Nested workflow_call from release.yml keeps the caller event name
+    # (push). release.yml always passes ref, so that input also starts the
+    # scan. Direct workflow_call remains covered by github.event_name.
+    if: >-
+      github.event_name == 'pull_request'
+      || github.event_name == 'workflow_dispatch'
+      || github.event_name == 'workflow_call'
+      || inputs.ref != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -191,7 +198,7 @@ jobs:
           vulnerabilities.sort()
           secrets.sort()
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("## Unfixed HIGH/CRITICAL findings\n\n")
+              summary.write("## Unfixed HIGH/CRITICAL findings (amd64)\n\n")
               if not vulnerabilities:
                   summary.write("No unfixed high or critical vulnerabilities were found.\n\n")
               else:
@@ -241,17 +248,166 @@ jobs:
           exit-code: "1"
           trivyignores: .trivyignore.yaml
       - name: Upload the image SARIF
-        if: always() && github.event_name != 'workflow_call' && hashFiles('trivy-image.sarif') != ''
+        if: >-
+          always()
+          && (github.event_name == 'pull_request'
+          || github.event_name == 'workflow_dispatch')
+          && hashFiles('trivy-image.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
       - name: Upload the Dockerfile SARIF
-        if: always() && github.event_name != 'workflow_call' && hashFiles('trivy-config.sarif') != ''
+        if: >-
+          always()
+          && (github.event_name == 'pull_request'
+          || github.event_name == 'workflow_dispatch')
+          && hashFiles('trivy-config.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-config.sarif
           category: trivy-config
+
+  scan-arm64:
+    name: scan (arm64)
+    needs: ignore
+    if: >-
+      github.event_name == 'pull_request'
+      || github.event_name == 'workflow_dispatch'
+      || github.event_name == 'workflow_call'
+      || inputs.ref != ''
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the arm64 image from scratch
+        run: |
+          docker buildx build --pull --no-cache --platform linux/arm64 \
+            --provenance=false --sbom=false --load \
+            --tag koreograf-ee:scan-arm64 .
+      - name: Scan the image for SARIF
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          cache: "true"
+          scan-type: image
+          image-ref: koreograf-ee:scan-arm64
+          scanners: vuln,secret
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-image.sarif
+          exit-code: "0"
+          limit-severities-for-sarif: true
+          trivyignores: .trivyignore.yaml
+      - name: Collect unfixed findings
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          cache: "true"
+          scan-type: image
+          image-ref: koreograf-ee:scan-arm64
+          scanners: vuln,secret
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          format: json
+          output: trivy-unfixed.json
+          exit-code: "0"
+          trivyignores: .trivyignore.yaml
+      - name: Write the unfixed findings summary
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open("trivy-unfixed.json", encoding="utf-8") as handle:
+              report = json.load(handle)
+
+          vulnerabilities = []
+          secrets = []
+          for result in report.get("Results") or []:
+              target = result.get("Target", "")
+              for vuln in result.get("Vulnerabilities") or []:
+                  if vuln.get("FixedVersion"):
+                      continue
+                  vulnerabilities.append(
+                      (
+                          vuln.get("Severity", ""),
+                          vuln.get("VulnerabilityID", ""),
+                          vuln.get("PkgName", ""),
+                          vuln.get("InstalledVersion", ""),
+                          target,
+                          vuln.get("Title", ""),
+                      )
+                  )
+              for secret in result.get("Secrets") or []:
+                  secrets.append(
+                      (
+                          secret.get("Severity", ""),
+                          secret.get("RuleID", ""),
+                          secret.get("Title", ""),
+                          target,
+                      )
+                  )
+
+          vulnerabilities.sort()
+          secrets.sort()
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Unfixed HIGH/CRITICAL findings (arm64)\n\n")
+              if not vulnerabilities:
+                  summary.write("No unfixed high or critical vulnerabilities were found.\n\n")
+              else:
+                  summary.write(
+                      "These findings have no fixed version and do not fail the job.\n\n"
+                  )
+                  summary.write(
+                      "| Severity | Vulnerability | Package | Installed | Target | Title |\n"
+                  )
+                  summary.write("| --- | --- | --- | --- | --- | --- |\n")
+                  for severity, vuln_id, package, installed, target, title in vulnerabilities:
+                      summary.write(
+                          f"| {severity} | {vuln_id} | {package} | {installed} | {target} | {title} |\n"
+                      )
+                  summary.write("\n")
+              if secrets:
+                  summary.write("### Detected secrets\n\n")
+                  summary.write("| Severity | Rule | Title | Target |\n")
+                  summary.write("| --- | --- | --- | --- |\n")
+                  for severity, rule, title, target in secrets:
+                      summary.write(f"| {severity} | {rule} | {title} | {target} |\n")
+                  summary.write("\n")
+          PY
+      - name: Gate on fixable image vulnerabilities and secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          cache: "true"
+          scan-type: image
+          image-ref: koreograf-ee:scan-arm64
+          scanners: vuln,secret
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
+          trivyignores: .trivyignore.yaml
+      - name: Upload the image SARIF
+        if: >-
+          always()
+          && (github.event_name == 'pull_request'
+          || github.event_name == 'workflow_dispatch')
+          && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-arm64
 
   nightly:
     name: nightly (${{ matrix.arch }})
@@ -298,25 +454,40 @@ jobs:
           trivyignores: .trivyignore.yaml
 
   published:
-    name: published image
+    name: published image (${{ matrix.arch }})
     needs: ignore
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
-      - name: Resolve the latest release image digest
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Resolve the latest release platform digest
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
         run: |
+          set -euo pipefail
           if ! tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null)" || [ -z "$tag" ]; then
             echo "::notice::No published release exists yet; skipping the published image scan."
             echo "digest=" >> "$GITHUB_OUTPUT"
+            echo "platform_digest=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           image="ghcr.io/koreograf/koreograf-ee:${tag}"
@@ -326,18 +497,48 @@ jobs:
           if [ -z "$digest" ]; then
             echo "::notice::No published image for ${tag} exists yet; skipping the published image scan."
             echo "digest=" >> "$GITHUB_OUTPUT"
+            echo "platform_digest=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          platform_digest="$(
+            docker buildx imagetools inspect "${image}@${digest}" --raw \
+              | python3 -c '
+          import json
+          import sys
+
+          arch = sys.argv[1]
+          index = json.load(sys.stdin)
+          matches = []
+          for manifest in index.get("manifests") or []:
+              annotations = manifest.get("annotations") or {}
+              if annotations.get("vnd.docker.reference.type") == "attestation-manifest":
+                  continue
+              platform = manifest.get("platform") or {}
+              if platform.get("os") != "linux" or platform.get("architecture") != arch:
+                  continue
+              digest = manifest.get("digest") or ""
+              if digest:
+                  matches.append(digest)
+          if len(matches) != 1 or not matches[0].startswith("sha256:"):
+              raise SystemExit(
+                  f"expected one linux/{arch} manifest in the published list, found {matches!r}"
+              )
+          print(matches[0])
+          ' "$ARCH"
+          )"
+          echo "Resolved published list ${digest}"
+          echo "Scanning published linux/${ARCH} manifest ${platform_digest}"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "platform_digest=${platform_digest}" >> "$GITHUB_OUTPUT"
       - name: Gate on fixable image vulnerabilities and secrets
-        if: steps.latest.outputs.digest != ''
+        if: steps.latest.outputs.platform_digest != ''
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           cache: "true"
           scan-type: image
-          image-ref: ghcr.io/koreograf/koreograf-ee@${{ steps.latest.outputs.digest }}
+          image-ref: ghcr.io/koreograf/koreograf-ee@${{ steps.latest.outputs.platform_digest }}
           scanners: vuln,secret
           vuln-type: os,library
           severity: HIGH,CRITICAL

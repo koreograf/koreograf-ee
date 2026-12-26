@@ -6,18 +6,23 @@ policy with Trivy 0.77.0.
 
 ## What the workflow scans
 
-- On every pull request (and on manual `workflow_dispatch`), the `scan` job
-  builds the image from scratch for `linux/amd64` with `--pull --no-cache`.
-  It scans the operating system and library packages, and it runs the secret
-  scanner. It also scans the `Dockerfile` for misconfigurations with
-  `trivy config`.
+- On every pull request (and on manual `workflow_dispatch`), the `scan` and
+  `scan (arm64)` jobs build the image from scratch for `linux/amd64` and
+  `linux/arm64` with `--pull --no-cache` on native runners. They scan the
+  operating system and library packages of each architecture, and they run
+  the secret scanner. The amd64 job also scans the `Dockerfile` for
+  misconfigurations with `trivy config`. The release workflow calls the
+  same jobs and publishes only after both architecture scans pass.
 - On the nightly schedule (and on manual `workflow_dispatch`), the `nightly`
   job rebuilds the image from scratch for both `linux/amd64` and
-  `linux/arm64` on native runners and scans each result. The `published` job
-  scans the latest published release image by its digest. If no release or
-  image exists yet, it prints a notice and skips without failing.
-- The pull request `scan` job uploads SARIF results for the image and the
-  `Dockerfile` to GitHub code scanning. Only that job has
+  `linux/arm64` on native runners and scans each result. The `published`
+  jobs resolve the latest published release by its manifest list digest,
+  then scan the `linux/amd64` and `linux/arm64` platform manifests of that
+  list on matching runners. They use those published digests and do not
+  rebuild the image. If no release or image exists yet, they print a notice
+  and skip without failing.
+- The pull request `scan` jobs upload SARIF results for the image and the
+  `Dockerfile` to GitHub code scanning. Only those jobs have
   `security-events: write`.
 - No repository secret is needed. The Trivy database is cached by the Trivy
   action and the Trivy version and all actions are pinned.
@@ -79,9 +84,9 @@ fails, fix the cause and cut a patch release:
 2. Use a Conventional Commit with the `fix:` type for the change, for example
    `fix: update the Wolfi base image digest`. With release-please enabled,
    `fix:` commits produce a patch release.
-3. Merge through a pull request so the `scan` job proves the image has no
-   fixable `HIGH` or `CRITICAL` finding before the release workflow publishes
-   and signs the new image.
+3. Merge through a pull request so the `scan` jobs prove both architecture
+   images have no fixable `HIGH` or `CRITICAL` finding before the release
+   workflow publishes and signs the new image.
 4. If the next nightly run is still red, repeat. Never ignore a finding just
    to make the nightly green; add a time-limited ignore with a statement only
    when the exemption is justified.
