@@ -108,8 +108,17 @@ Platform manifest digests at measurement time:
 `linux/arm64` = `sha256:26a96ad96947edfd9fa8722691df842f1b10803cc6e723ed4fba35d9ba4d090c`.
 Verify a digest for both architectures with
 `docker buildx imagetools inspect` before changing it. The Wolfi base only
-publishes the `latest` tag, so the digest is the pin; Renovate updates the
-digest and the tag stays `latest`.
+publishes the `latest` tag, so the digest is the pin of the base layers;
+Renovate updates the digest and the tag stays `latest`.
+
+The digest does not freeze packages installed later with `apk add`. The
+`Dockerfile` pins every package those instructions add, including
+dependencies, as `package=version`. The image reads
+`https://apk.cgr.dev/chainguard`, which keeps earlier versions, so a rebuild
+of the same commit installs the same package set on `linux/amd64` and
+`linux/arm64`. Renovate updates those pins from that repository. The final
+image still removes the package manager after installation. CI fails when an
+`apk add` package has no version pin.
 
 ## If the base stops getting updates
 

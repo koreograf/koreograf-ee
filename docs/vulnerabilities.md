@@ -72,10 +72,11 @@ The nightly run is the warning that a published image is now affected by a
 new CVE or a package update. When the nightly `nightly` or `published` job
 fails, fix the cause and cut a patch release:
 
-1. Bump the base image digest or locked dependency to a version with the fix
-   (Renovate opens these updates; a manual change updates `Dockerfile` and
-   `requirements.txt` together as needed). See
-   [`docs/base-image.md`](base-image.md) for the base image choice.
+1. Bump the base image digest, a pinned apk package, or another locked
+   dependency to a version with the fix (Renovate opens these updates; a
+   manual change updates `Dockerfile` and `requirements.txt` together as
+   needed). See [`docs/base-image.md`](base-image.md) for the base image
+   choice and the apk pins.
 2. Use a Conventional Commit with the `fix:` type for the change, for example
    `fix: update the Wolfi base image digest`. With release-please enabled,
    `fix:` commits produce a patch release.
