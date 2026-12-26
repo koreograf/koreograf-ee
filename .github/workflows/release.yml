@@ -1,10 +1,11 @@
 # Publishes a signed multi-architecture image with an SBOM and provenance.
 # A v* tag push runs this workflow, and release-please calls it from main
 # because the tag it creates with the default GITHUB_TOKEN does not start
-# another workflow. CI and the vulnerability scan must pass for the tag
-# before anything is pushed. Each platform is built on a native runner and
-# pushed by digest. Only the merge job can write packages and request the
-# GitHub OIDC token used for the keyless cosign signature.
+# another workflow. CI and the vulnerability scan must run and pass for the
+# tag before anything is pushed. A skipped scan fails the release. Each
+# platform is built on a native runner and pushed by digest. Only the merge
+# job can write packages and request the GitHub OIDC token used for the
+# keyless cosign signature.
 name: release
 
 on:
@@ -43,9 +44,25 @@ jobs:
     with:
       ref: ${{ inputs.tag || github.ref }}
 
+  require-scan:
+    name: require scan
+    needs: [scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Fail when the vulnerability scan was skipped
+        env:
+          SCAN_RESULT: ${{ needs.scan.outputs.scan_result }}
+        run: |
+          if [ "${SCAN_RESULT}" != "success" ]; then
+            echo "::error::release requires a successful vulnerability scan; scan result was '${SCAN_RESULT:-missing}'"
+            exit 1
+          fi
+
   image:
     name: image (${{ matrix.arch }})
-    needs: [tests, scan]
+    needs: [tests, scan, require-scan]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -128,7 +145,7 @@ jobs:
 
   publish:
     name: image manifest
-    needs: [tests, scan, image]
+    needs: [tests, scan, require-scan, image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
