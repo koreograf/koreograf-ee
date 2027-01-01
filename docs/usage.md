@@ -108,7 +108,7 @@ to the same manifest list digest. There is no `latest` tag; always deploy by
 Conventional Commits. `fix:` commits, including Renovate updates of the base
 image and dependencies, make a patch release; the release workflow builds,
 scans, publishes both architectures, and signs the image. The scan must run
-and pass; a skipped scan fails the release before anything is published.
+and pass. A skipped scan fails the release before anything is published.
 A patch release is the normal way to get a security fix. See
 [verify.md](verify.md) and [Vulnerability policy](vulnerabilities.md).
 
