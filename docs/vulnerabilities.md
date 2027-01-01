@@ -11,14 +11,18 @@ policy with Trivy 0.77.0.
   It scans the operating system and library packages, and it runs the secret
   scanner. It also scans the `Dockerfile` for misconfigurations with
   `trivy config`.
+- The release workflow calls the same `scan` job for the tag. A nested
+  `workflow_call` keeps the original `push` event, so the job runs whenever
+  the event is not the nightly schedule. The release publishes and signs
+  only after that scan ran and passed. A skipped scan fails the release.
 - On the nightly schedule (and on manual `workflow_dispatch`), the `nightly`
   job rebuilds the image from scratch for both `linux/amd64` and
   `linux/arm64` on native runners and scans each result. The `published` job
   scans the latest published release image by its digest. If no release or
   image exists yet, it prints a notice and skips without failing.
 - The pull request `scan` job uploads SARIF results for the image and the
-  `Dockerfile` to GitHub code scanning. Only that job has
-  `security-events: write`.
+  `Dockerfile` to GitHub code scanning. A release call does not upload
+  SARIF. Only that job has `security-events: write`.
 - No repository secret is needed. The Trivy database is cached by the Trivy
   action and the Trivy version and all actions are pinned.
 
@@ -81,8 +85,9 @@ fails, fix the cause and cut a patch release:
    `fix: update the Wolfi base image digest`. With release-please enabled,
    `fix:` commits produce a patch release.
 3. Merge through a pull request so the `scan` job proves the image has no
-   fixable `HIGH` or `CRITICAL` finding before the release workflow publishes
-   and signs the new image.
+   fixable `HIGH` or `CRITICAL` finding. The release workflow runs that scan
+   again for the tag and publishes and signs the new image only after the
+   scan ran and passed.
 4. If the next nightly run is still red, repeat. Never ignore a finding just
    to make the nightly green; add a time-limited ignore with a statement only
    when the exemption is justified.
