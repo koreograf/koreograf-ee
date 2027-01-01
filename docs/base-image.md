@@ -108,8 +108,8 @@ Platform manifest digests at measurement time:
 `linux/arm64` = `sha256:26a96ad96947edfd9fa8722691df842f1b10803cc6e723ed4fba35d9ba4d090c`.
 Verify a digest for both architectures with
 `docker buildx imagetools inspect` before changing it. The Wolfi base only
-publishes the `latest` tag, so the digest is the pin of the base layers;
-Renovate updates the digest and the tag stays `latest`.
+publishes the `latest` tag. The digest pins the base layers. Renovate
+updates the digest, and the tag stays `latest`.
 
 The digest does not freeze packages installed later with `apk add`. The
 `Dockerfile` pins every package those instructions add, including
