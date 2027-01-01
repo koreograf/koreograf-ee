@@ -16,11 +16,11 @@ policy with Trivy 0.77.0.
 - On the nightly schedule (and on manual `workflow_dispatch`), the `nightly`
   job rebuilds the image from scratch for both `linux/amd64` and
   `linux/arm64` on native runners and scans each result. The `published`
-  jobs resolve the latest published release by its manifest list digest,
-  then scan the `linux/amd64` and `linux/arm64` platform manifests of that
-  list on matching runners. They use those published digests and do not
-  rebuild the image. If no release or image exists yet, they print a notice
-  and skip without failing.
+  jobs get the digest of each platform manifest from the latest published
+  release. The jobs then scan `linux/amd64` and `linux/arm64` on matching
+  runners. They use those published digests and do not rebuild the image.
+  If no release or image exists yet, they print a notice and skip without
+  failing.
 - The pull request `scan` jobs upload SARIF results for the image and the
   `Dockerfile` to GitHub code scanning. Only those jobs have
   `security-events: write`.
@@ -84,9 +84,9 @@ fails, fix the cause and cut a patch release:
 2. Use a Conventional Commit with the `fix:` type for the change, for example
    `fix: update the Wolfi base image digest`. With release-please enabled,
    `fix:` commits produce a patch release.
-3. Merge through a pull request so the `scan` jobs prove both architecture
-   images have no fixable `HIGH` or `CRITICAL` finding before the release
-   workflow publishes and signs the new image.
+3. Merge through a pull request. The `scan` jobs must show that neither
+   architecture image has a fixable `HIGH` or `CRITICAL` finding. Only then
+   does the release workflow publish and sign the new image.
 4. If the next nightly run is still red, repeat. Never ignore a finding just
    to make the nightly green; add a time-limited ignore with a statement only
    when the exemption is justified.
