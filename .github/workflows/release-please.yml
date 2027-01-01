@@ -2,9 +2,9 @@
 # the release. The default GITHUB_TOKEN does not start other workflows, so
 # the image job calls release.yml in this same run. A tag pushed by a person
 # still starts release.yml on its own. The called workflow can only use the
-# permissions granted here. Its scan job uploads SARIF only outside a reusable
-# workflow call, but it still declares security-events: write, so this job
-# grants it. The image job does not inherit repository secrets.
+# permissions granted here. Its scan job uploads SARIF only when the scan
+# workflow runs on its own, but it still declares security-events: write, so
+# this job grants it. The image job does not inherit repository secrets.
 name: release-please
 
 on:

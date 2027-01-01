@@ -1,5 +1,6 @@
-# Scans the image and the Dockerfile for vulnerabilities, on pull requests and
-# in a nightly rebuild for both architectures. See docs/vulnerabilities.md.
+# Scans the image and the Dockerfile for vulnerabilities, on pull requests,
+# in a nightly rebuild for both architectures, and when the release workflow
+# calls this file. See docs/vulnerabilities.md.
 name: scan
 
 on:
@@ -13,6 +14,12 @@ on:
         description: Git ref to check out (defaults to the event ref)
         required: false
         type: string
+    outputs:
+      scan_result:
+        description: >-
+          success when both architecture scan jobs ran and passed;
+          empty otherwise
+        value: ${{ jobs.scan.outputs.result == 'success' && jobs['scan-arm64'].outputs.result == 'success' && 'success' || '' }}
 
 permissions:
   contents: read
@@ -93,18 +100,16 @@ jobs:
   scan:
     name: scan
     needs: ignore
-    # Nested workflow_call from release.yml keeps the caller event name
-    # (push). release.yml always passes ref, so that input also starts the
-    # scan. Direct workflow_call remains covered by github.event_name.
-    if: >-
-      github.event_name == 'pull_request'
-      || github.event_name == 'workflow_dispatch'
-      || github.event_name == 'workflow_call'
-      || inputs.ref != ''
+    # Nested workflow_call keeps the caller event name. A release from
+    # release-please or a v* tag arrives as push, so event_name is never
+    # workflow_call here. Run on every event except the nightly schedule.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
+    outputs:
+      result: ${{ steps.record.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -248,38 +253,34 @@ jobs:
           exit-code: "1"
           trivyignores: .trivyignore.yaml
       - name: Upload the image SARIF
-        if: >-
-          always()
-          && (github.event_name == 'pull_request'
-          || github.event_name == 'workflow_dispatch')
-          && hashFiles('trivy-image.sarif') != ''
+        if: always() && github.workflow == 'scan' && hashFiles('trivy-image.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
       - name: Upload the Dockerfile SARIF
-        if: >-
-          always()
-          && (github.event_name == 'pull_request'
-          || github.event_name == 'workflow_dispatch')
-          && hashFiles('trivy-config.sarif') != ''
+        if: always() && github.workflow == 'scan' && hashFiles('trivy-config.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-config.sarif
           category: trivy-config
+      - name: Record a successful scan
+        id: record
+        run: echo "result=success" >> "$GITHUB_OUTPUT"
 
   scan-arm64:
     name: scan (arm64)
     needs: ignore
-    if: >-
-      github.event_name == 'pull_request'
-      || github.event_name == 'workflow_dispatch'
-      || github.event_name == 'workflow_call'
-      || inputs.ref != ''
+    # Nested workflow_call keeps the caller event name. A release from
+    # release-please or a v* tag arrives as push, so event_name is never
+    # workflow_call here. Run on every event except the nightly schedule.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       security-events: write
+    outputs:
+      result: ${{ steps.record.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -399,15 +400,14 @@ jobs:
           exit-code: "1"
           trivyignores: .trivyignore.yaml
       - name: Upload the image SARIF
-        if: >-
-          always()
-          && (github.event_name == 'pull_request'
-          || github.event_name == 'workflow_dispatch')
-          && hashFiles('trivy-image.sarif') != ''
+        if: always() && github.workflow == 'scan' && hashFiles('trivy-image.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image-arm64
+      - name: Record a successful scan
+        id: record
+        run: echo "result=success" >> "$GITHUB_OUTPUT"
 
   nightly:
     name: nightly (${{ matrix.arch }})

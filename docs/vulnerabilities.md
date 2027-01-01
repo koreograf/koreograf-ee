@@ -11,8 +11,12 @@ policy with Trivy 0.77.0.
   `linux/arm64` with `--pull --no-cache` on native runners. They scan the
   operating system and library packages of each architecture, and they run
   the secret scanner. The amd64 job also scans the `Dockerfile` for
-  misconfigurations with `trivy config`. The release workflow calls the
-  same jobs and publishes only after both architecture scans pass.
+  misconfigurations with `trivy config`.
+- The release workflow calls the same scan jobs for the tag. A nested
+  `workflow_call` keeps the original `push` event. Both jobs run whenever
+  the event is not the nightly schedule. The release publishes and signs
+  only after both architecture scans ran and passed. A skipped scan fails
+  the release.
 - On the nightly schedule (and on manual `workflow_dispatch`), the `nightly`
   job rebuilds the image from scratch for both `linux/amd64` and
   `linux/arm64` on native runners and scans each result. The `published`
@@ -22,8 +26,8 @@ policy with Trivy 0.77.0.
   If no release or image exists yet, they print a notice and skip without
   failing.
 - The pull request `scan` jobs upload SARIF results for the image and the
-  `Dockerfile` to GitHub code scanning. Only those jobs have
-  `security-events: write`.
+  `Dockerfile` to GitHub code scanning. A release call does not upload
+  SARIF. Only those jobs have `security-events: write`.
 - No repository secret is needed. The Trivy database is cached by the Trivy
   action and the Trivy version and all actions are pinned.
 
@@ -77,16 +81,18 @@ The nightly run is the warning that a published image is now affected by a
 new CVE or a package update. When the nightly `nightly` or `published` job
 fails, fix the cause and cut a patch release:
 
-1. Bump the base image digest or locked dependency to a version with the fix
-   (Renovate opens these updates; a manual change updates `Dockerfile` and
-   `requirements.txt` together as needed). See
-   [`docs/base-image.md`](base-image.md) for the base image choice.
+1. Update the base image digest, a pinned apk package, or another locked
+   dependency. Use a version that contains the fix. Renovate opens pull
+   requests for these updates. For a manual change, update `Dockerfile` or
+   `requirements.txt` as necessary. See [`docs/base-image.md`](base-image.md)
+   for the base image choice and the apk pins.
 2. Use a Conventional Commit with the `fix:` type for the change, for example
    `fix: update the Wolfi base image digest`. With release-please enabled,
    `fix:` commits produce a patch release.
 3. Merge through a pull request. The `scan` jobs must show that neither
-   architecture image has a fixable `HIGH` or `CRITICAL` finding. Only then
-   does the release workflow publish and sign the new image.
+   architecture image has a fixable `HIGH` or `CRITICAL` finding. The
+   release workflow runs those scans again for the tag. It publishes and
+   signs the new image only after both scans ran and passed.
 4. If the next nightly run is still red, repeat. Never ignore a finding just
    to make the nightly green; add a time-limited ignore with a statement only
    when the exemption is justified.
