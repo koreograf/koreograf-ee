@@ -133,7 +133,22 @@
     {
       "description": "The Wolfi base image is runtime and ships in a patch release",
       "matchManagers": ["dockerfile"],
+      "matchDatasources": ["docker"],
       "semanticCommitType": "fix"
+    },
+    {
+      "description": "Look up pinned apk packages in the Chainguard repository that wolfi-base uses. List both architectures because a pin must install on amd64 and arm64.",
+      "matchDatasources": ["apk"],
+      "registryUrls": [
+        "https://apk.cgr.dev/chainguard?arch=x86_64",
+        "https://apk.cgr.dev/chainguard?arch=aarch64"
+      ]
+    },
+    {
+      "description": "Wolfi apk packages are runtime and ship in a patch release",
+      "matchDatasources": ["apk"],
+      "semanticCommitType": "fix",
+      "groupName": "wolfi apk packages"
     },
     {
       "description": "Python packages are runtime and ship in a patch release",

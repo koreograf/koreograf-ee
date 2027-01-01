@@ -42,6 +42,38 @@ jobs:
           printf '%s  %s\n' "$HADOLINT_SHA256" /tmp/hadolint | sha256sum -c -
           chmod +x /tmp/hadolint
           /tmp/hadolint Dockerfile
+      - name: Check apk package pins
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          text = pathlib.Path("Dockerfile").read_text(encoding="utf-8")
+          joined = re.sub(r"\\\n", " ", text)
+          adds = list(re.finditer(r"\bapk add\b([^&\n]*)", joined))
+          if not adds:
+              print("::error file=Dockerfile::no apk add instruction found")
+              sys.exit(1)
+
+          errors = []
+          pin = re.compile(r"^[A-Za-z0-9._+-]+=\S+$")
+          for match in adds:
+              tokens = match.group(1).split()
+              packages = [token for token in tokens if not token.startswith("-")]
+              if not packages:
+                  errors.append("apk add has no packages")
+                  continue
+              for package in packages:
+                  if not pin.match(package):
+                      errors.append(f"unpinned apk package: {package}")
+
+          if errors:
+              for error in errors:
+                  print(f"::error file=Dockerfile::{error}")
+              sys.exit(1)
+          print("Dockerfile apk packages are pinned")
+          PY
       - name: Shellcheck
         env:
           # The checksum is maintained by hand.
